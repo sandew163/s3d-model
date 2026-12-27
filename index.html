@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>S3d model — Web 3D Studio</title>
+  <style>
+    :root {
+      --bg-dark: #1e1e1e;
+      --bg-panel: #282828;
+      --bg-header: #333333;
+      --bg-input: #1a1a1a;
+      --border: #3d3d3d;
+      --text: #e0e0e0;
+      --text-muted: #999;
+      --accent: #e87d0d;
+      --accent-blue: #4772b3;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg-dark);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      font-size: 12px;
+    }
+
+    header {
+      height: 32px;
+      background: var(--bg-header);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      padding: 0 10px;
+      gap: 12px;
+    }
+    .logo { font-weight: bold; color: var(--accent); display: flex; align-items: center; gap: 6px; margin-right: 10px; }
+    .menu-btn {
+      background: none; border: none; color: var(--text); cursor: pointer;
+      padding: 4px 8px; border-radius: 3px; font-size: 12px;
+    }
+    .menu-btn:hover { background: #444; }
+    .menu-btn.primary { background: var(--accent-blue); color: #fff; margin-left: auto; }
+    .menu-btn.primary:hover { background: #5685cc; }
+
+    main { flex: 1; display: flex; position: relative; overflow: hidden; }
+
+    #toolbar {
+      width: 44px;
+      background: var(--bg-panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 8px 0;
+      gap: 6px;
+      z-index: 10;
+    }
+    .tool-btn {
+      width: 32px; height: 32px;
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text);
+      border-radius: 4px;
+      cursor: pointer;
+      font-weight: bold;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .tool-btn:hover { background: #383838; }
+    .tool-btn.active { background: var(--accent-blue); border-color: #6b96d6; }
+
+    #viewport-container { flex: 1; position: relative; background: #2b2b2b; }
+    canvas { display: block; width: 100%; height: 100%; outline: none; }
+
+    #viewport-overlay {
+      position: absolute;
+      top: 10px; left: 10px;
+      background: rgba(30, 30, 30, 0.75);
+      padding: 6px 10px;
+      border-radius: 4px;
+      pointer-events: none;
+      line-height: 1.5;
+      color: #ccc;
+    }
+    #viewport-overlay kbd {
+      background: #444; padding: 1px 4px; border-radius: 2px; color: #fff; font-size: 11px;
+    }
+
+    #sidebar {
+      width: 280px;
+      background: var(--bg-panel);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+    }
+    .panel { border-bottom: 1px solid var(--border); padding: 10px; }
+    .panel-title {
+      font-weight: 600;
+      text-transform: uppercase;
+      font-size: 10px;
+      letter-spacing: 0.5px;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+
+    #outliner-list {
+      max-height: 160px;
+      overflow-y: auto;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+    }
+    .outliner-item {
+      padding: 5px 8px;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #252525;
+    }
+    .outliner-item:hover { background: #303030; }
+    .outliner-item.selected { background: var(--accent-blue); color: #fff; }
+
+    .prop-row { display: flex; align-items: center; margin-bottom: 6px; gap: 6px; }
+    .prop-row label { width: 68px; color: var(--text-muted); }
+    .vec3 { display: flex; gap: 4px; flex: 1; }
+    input[type="number"], input[type="range"], select {
+      width: 100%;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 3px 5px;
+      border-radius: 3px;
+      font-size: 11px;
+    }
+    input[type="color"] {
+      background: none; border: 1px solid var(--border); width: 40px; height: 22px; cursor: pointer;
+    }
+    .axis-x { border-left: 2px solid #e04f4f !important; }
+    .axis-y { border-left: 2px solid #5bc05b !important; }
+    .axis-z { border-left: 2px solid #4a89dc !important; }
+
+    footer {
+      height: 22px;
+      background: var(--bg-header);
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    #add-menu {
+      position: absolute;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 4px 0;
+      width: 140px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+      display: none;
+      z-index: 100;
+    }
+    #add-menu div { padding: 6px 12px; cursor: pointer; }
+    #add-menu div:hover { background: var(--accent-blue); color: #fff; }
+  </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+
+  <header>
+    <div class="logo">◆ S3d model</div>
+    <button class="menu-btn" onclick="addPrimitive('box')">+ Cube</button>
+    <button class="menu-btn" onclick="addPrimitive('sphere')">+ Sphere</button>
+    <button class="menu-btn" onclick="addPrimitive('cylinder')">+ Cylinder</button>
+    <button class="menu-btn" onclick="addPrimitive('torus')">+ Torus</button>
+    <button class="menu-btn" onclick="addPrimitive('cone')">+ Cone</button>
+    <button class="menu-btn" onclick="addPrimitive('plane')">+ Plane</button>
+    <button class="menu-btn primary" onclick="exportGLB()">Export .GLB</button>
+  </header>
+
+  <main>
+    <div id="toolbar">
+      <button class="tool-btn active" id="tool-translate" title="Move / Grab (G)" onclick="setMode('translate')">G</button>
+      <button class="tool-btn" id="tool-rotate" title="Rotate (R)" onclick="setMode('rotate')">R</button>
+      <button class="tool-btn" id="tool-scale" title="Scale (S)" onclick="setMode('scale')">S</button>
+      <hr style="width:24px; border:0; border-top:1px solid #444; margin:4px 0;">
+      <button class="tool-btn" title="Delete Selected (X)" onclick="deleteSelected()" style="color:#ff6b6b;">✕</button>
+    </div>
+
+    <div id="viewport-container">
+      <div id="viewport-overlay">
+        <b>Controls:</b> Left-Drag Orbit | Right-Drag Pan | Scroll Zoom<br>
+        <b>Hotkeys:</b> <kbd>G</kbd> Move <kbd>R</kbd> Rotate <kbd>S</kbd> Scale <kbd>X</kbd> Delete <kbd>Shift+A</kbd> Add
+      </div>
+    </div>
+
+    <div id="sidebar">
+      <div class="panel">
+        <div class="panel-title">Scene Outliner</div>
+        <div id="outliner-list"></div>
+      </div>
+
+      <div class="panel" id="transform-panel">
+        <div class="panel-title">Transform</div>
+        <div class="prop-row">
+          <label>Location</label>
+          <div class="vec3">
+            <input type="number" step="0.1" id="pos-x" class="axis-x" oninput="applyTransform()">
+            <input type="number" step="0.1" id="pos-y" class="axis-y" oninput="applyTransform()">
+            <input type="number" step="0.1" id="pos-z" class="axis-z" oninput="applyTransform()">
+          </div>
+        </div>
+        <div class="prop-row">
+          <label>Rotation (°)</label>
+          <div class="vec3">
+            <input type="number" step="1" id="rot-x" class="axis-x" oninput="applyTransform()">
+            <input type="number" step="1" id="rot-y" class="axis-y" oninput="applyTransform()">
+            <input type="number" step="1" id="rot-z" class="axis-z" oninput="applyTransform()">
+          </div>
+        </div>
+        <div class="prop-row">
+          <label>Scale</label>
+          <div class="vec3">
+            <input type="number" step="0.1" id="scl-x" class="axis-x" oninput="applyTransform()">
+            <input type="number" step="0.1" id="scl-y" class="axis-y" oninput="applyTransform()">
+            <input type="number" step="0.1" id="scl-z" class="axis-z" oninput="applyTransform()">
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" id="material-panel">
+        <div class="panel-title">Material</div>
+        <div class="prop-row">
+          <label>Base Color</label>
+          <input type="color" id="mat-color" value="#cccccc" oninput="applyMaterial()">
+        </div>
+        <div class="prop-row">
+          <label>Roughness</label>
+          <input type="range" id="mat-roughness" min="0" max="1" step="0.01" value="0.5" oninput="applyMaterial()">
+        </div>
+        <div class="prop-row">
+          <label>Metalness</label>
+          <input type="range" id="mat-metalness" min="0" max="1" step="0.01" value="0.1" oninput="applyMaterial()">
+        </div>
+        <div class="prop-row">
+          <label>Wireframe</label>
+          <input type="checkbox" id="mat-wireframe" style="width:auto;" onchange="applyMaterial()">
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">Environment</div>
+        <div class="prop-row">
+          <label>Light Power</label>
+          <input type="range" id="env-light" min="0" max="5" step="0.
