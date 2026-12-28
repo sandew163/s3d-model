@@ -104,6 +104,8 @@
       overflow-y: auto;
       flex-shrink: 0;
     }
+    #sidebar.collapsed { display: none; }
+
     .panel { border-bottom: 1px solid var(--border); padding: 10px; }
     .panel-title {
       font-weight: 600;
@@ -165,7 +167,40 @@
     }
 
     @media (max-width: 768px) {
-      #sidebar { width: 190px; }
+      main { flex-direction: column; }
+
+      #toolbar {
+        width: 100%;
+        height: 44px;
+        flex-direction: row;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 0 8px;
+        justify-content: flex-start;
+      }
+
+      #toolbar hr {
+        width: 1px !important;
+        height: 24px !important;
+        border: 0 !important;
+        border-left: 1px solid #444 !important;
+        margin: 0 4px !important;
+      }
+
+      #viewport-container {
+        flex: 1;
+        min-height: 220px;
+      }
+
+      #sidebar {
+        width: 100%;
+        height: 42dvh;
+        min-height: 170px;
+        flex: none;
+        border-left: none;
+        border-top: 1px solid var(--border);
+      }
+
       #viewport-overlay { display: none; }
     }
   </style>
@@ -173,8 +208,8 @@
   <script type="importmap">
     {
       "imports": {
-        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
       }
     }
   </script>
@@ -189,6 +224,7 @@
     <button class="menu-btn" onclick="addPrimitive('torus')">+ Torus</button>
     <button class="menu-btn" onclick="addPrimitive('cone')">+ Cone</button>
     <button class="menu-btn" onclick="addPrimitive('plane')">+ Plane</button>
+    <button class="menu-btn" id="panel-toggle-btn" onclick="toggleSidebar()">Panel</button>
     <button class="menu-btn primary" onclick="exportGLB()">Export .GLB</button>
   </header>
 
@@ -278,13 +314,17 @@
   </footer>
 
   <script type="module">
+    const statusText = document.getElementById('status-text');
+    window.addEventListener('error', (e) => {
+      if (statusText) statusText.textContent = 'Error: ' + e.message;
+    });
+
     import * as THREE from 'three';
     import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
     import { TransformControls } from 'three/addons/controls/TransformControls.js';
     import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 
     const container = document.getElementById('viewport-container');
-    const statusText = document.getElementById('status-text');
     const objectCountEl = document.getElementById('object-count');
 
     const scene = new THREE.Scene();
@@ -321,7 +361,7 @@
 
     const objects = [];
     let selected = null;
-    let counters = { box: 1, sphere: 1, cylinder: 1, torus: 1, cone: 1, plane: 1 };
+    const counters = { box: 1, sphere: 1, cylinder: 1, torus: 1, cone: 1, plane: 1 };
 
     function createGeometry(type) {
       switch (type) {
@@ -468,6 +508,20 @@
       }, (err) => console.error(err), { binary: true });
     };
 
+    function resize() {
+      const w = container.clientWidth || 1;
+      const h = container.clientHeight || 1;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+
+    window.toggleSidebar = function() {
+      const sidebar = document.getElementById('sidebar');
+      sidebar.classList.toggle('collapsed');
+      setTimeout(resize, 50);
+    };
+
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
     renderer.domElement.addEventListener('pointerdown', (e) => {
@@ -490,17 +544,9 @@
       else if (e.shiftKey && k === 'a') window.addPrimitive('box');
     });
 
-    function resize() {
-      const w = container.clientWidth || 1;
-      const h = container.clientHeight || 1;
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
-    }
     new ResizeObserver(resize).observe(container);
     resize();
 
-    // Default Cube so viewport isn't empty on load
     window.addPrimitive('box');
 
     function animate() {
