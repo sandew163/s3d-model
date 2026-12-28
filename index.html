@@ -419,4 +419,96 @@
     function syncMaterialInputs() {
       if (!selected || !selected.material) return;
       document.getElementById('mat-color').value = '#' + selected.material.color.getHexString();
-      document.getElementById
+      document.getElementById('mat-roughness').value = selected.material.roughness;
+      document.getElementById('mat-metalness').value = selected.material.metalness;
+      document.getElementById('mat-wireframe').checked = selected.material.wireframe;
+    }
+
+    window.applyMaterial = function() {
+      if (!selected || !selected.material) return;
+      selected.material.color.set(document.getElementById('mat-color').value);
+      selected.material.roughness = parseFloat(document.getElementById('mat-roughness').value);
+      selected.material.metalness = parseFloat(document.getElementById('mat-metalness').value);
+      selected.material.wireframe = document.getElementById('mat-wireframe').checked;
+    };
+
+    window.applyEnvironment = function() {
+      dirLight.intensity = parseFloat(document.getElementById('env-light').value);
+    };
+
+    window.setMode = function(mode) {
+      transformControls.setMode(mode);
+      ['translate', 'rotate', 'scale'].forEach((m) => {
+        document.getElementById('tool-' + m).classList.toggle('active', m === mode);
+      });
+      statusText.textContent = `Mode: ${mode}`;
+    };
+
+    window.deleteSelected = function() {
+      if (!selected) return;
+      transformControls.detach();
+      scene.remove(selected);
+      const idx = objects.indexOf(selected);
+      if (idx !== -1) objects.splice(idx, 1);
+      selected = objects[objects.length - 1] || null;
+      selectObject(selected);
+      statusText.textContent = 'Deleted selection';
+    };
+
+    window.exportGLB = function() {
+      const exporter = new GLTFExporter();
+      exporter.parse(scene, (result) => {
+        const blob = new Blob([result], { type: 'model/gltf-binary' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 's3d-model.glb';
+        a.click();
+        URL.revokeObjectURL(url);
+      }, (err) => console.error(err), { binary: true });
+    };
+
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      if (transformControls.dragging || e.button !== 0) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(objects, false);
+      if (hits.length > 0) selectObject(hits[0].object);
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+      const k = e.key.toLowerCase();
+      if (k === 'g') window.setMode('translate');
+      else if (k === 'r') window.setMode('rotate');
+      else if (k === 's') window.setMode('scale');
+      else if (k === 'x' || e.key === 'Delete') window.deleteSelected();
+      else if (e.shiftKey && k === 'a') window.addPrimitive('box');
+    });
+
+    function resize() {
+      const w = container.clientWidth || 1;
+      const h = container.clientHeight || 1;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+    new ResizeObserver(resize).observe(container);
+    resize();
+
+    // Default Cube so viewport isn't empty on load
+    window.addPrimitive('box');
+
+    function animate() {
+      requestAnimationFrame(animate);
+      orbit.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
