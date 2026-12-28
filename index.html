@@ -22,7 +22,7 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       background: var(--bg-dark);
       color: var(--text);
-      height: 100vh;
+      height: 100dvh;
       display: flex;
       flex-direction: column;
       overflow: hidden;
@@ -30,24 +30,26 @@
     }
 
     header {
-      height: 32px;
+      height: 36px;
       background: var(--bg-header);
       border-bottom: 1px solid var(--border);
       display: flex;
       align-items: center;
       padding: 0 10px;
-      gap: 12px;
+      gap: 8px;
+      overflow-x: auto;
+      flex-shrink: 0;
     }
-    .logo { font-weight: bold; color: var(--accent); display: flex; align-items: center; gap: 6px; margin-right: 10px; }
+    .logo { font-weight: bold; color: var(--accent); display: flex; align-items: center; gap: 6px; margin-right: 6px; white-space: nowrap; }
     .menu-btn {
       background: none; border: none; color: var(--text); cursor: pointer;
-      padding: 4px 8px; border-radius: 3px; font-size: 12px;
+      padding: 4px 8px; border-radius: 3px; font-size: 12px; white-space: nowrap;
     }
     .menu-btn:hover { background: #444; }
     .menu-btn.primary { background: var(--accent-blue); color: #fff; margin-left: auto; }
     .menu-btn.primary:hover { background: #5685cc; }
 
-    main { flex: 1; display: flex; position: relative; overflow: hidden; }
+    main { flex: 1; display: flex; position: relative; overflow: hidden; min-height: 0; }
 
     #toolbar {
       width: 44px;
@@ -59,6 +61,7 @@
       padding: 8px 0;
       gap: 6px;
       z-index: 10;
+      flex-shrink: 0;
     }
     .tool-btn {
       width: 32px; height: 32px;
@@ -75,13 +78,13 @@
     .tool-btn:hover { background: #383838; }
     .tool-btn.active { background: var(--accent-blue); border-color: #6b96d6; }
 
-    #viewport-container { flex: 1; position: relative; background: #2b2b2b; }
-    canvas { display: block; width: 100%; height: 100%; outline: none; }
+    #viewport-container { flex: 1; position: relative; background: #2b2b2b; min-width: 0; min-height: 0; }
+    canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
 
     #viewport-overlay {
       position: absolute;
       top: 10px; left: 10px;
-      background: rgba(30, 30, 30, 0.75);
+      background: rgba(30, 30, 30, 0.78);
       padding: 6px 10px;
       border-radius: 4px;
       pointer-events: none;
@@ -99,6 +102,7 @@
       display: flex;
       flex-direction: column;
       overflow-y: auto;
+      flex-shrink: 0;
     }
     .panel { border-bottom: 1px solid var(--border); padding: 10px; }
     .panel-title {
@@ -157,21 +161,13 @@
       padding: 0 10px;
       font-size: 11px;
       color: var(--text-muted);
+      flex-shrink: 0;
     }
 
-    #add-menu {
-      position: absolute;
-      background: var(--bg-panel);
-      border: 1px solid var(--border);
-      border-radius: 4px;
-      padding: 4px 0;
-      width: 140px;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.5);
-      display: none;
-      z-index: 100;
+    @media (max-width: 768px) {
+      #sidebar { width: 190px; }
+      #viewport-overlay { display: none; }
     }
-    #add-menu div { padding: 6px 12px; cursor: pointer; }
-    #add-menu div:hover { background: var(--accent-blue); color: #fff; }
   </style>
 
   <script type="importmap">
@@ -270,4 +266,157 @@
         <div class="panel-title">Environment</div>
         <div class="prop-row">
           <label>Light Power</label>
-          <input type="range" id="env-light" min="0" max="5" step="0.
+          <input type="range" id="env-light" min="0" max="5" step="0.1" value="1.5" oninput="applyEnvironment()">
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <span id="status-text">Ready</span>
+    <span id="object-count">0 objects</span>
+  </footer>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { TransformControls } from 'three/addons/controls/TransformControls.js';
+    import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+
+    const container = document.getElementById('viewport-container');
+    const statusText = document.getElementById('status-text');
+    const objectCountEl = document.getElementById('object-count');
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x2b2b2b);
+
+    const grid = new THREE.GridHelper(20, 20, 0x555555, 0x3a3a3a);
+    scene.add(grid);
+
+    const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 1000);
+    camera.position.set(4, 3, 5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    container.appendChild(renderer.domElement);
+
+    const orbit = new OrbitControls(camera, renderer.domElement);
+    orbit.enableDamping = true;
+
+    const transformControls = new TransformControls(camera, renderer.domElement);
+    transformControls.addEventListener('dragging-changed', (e) => {
+      orbit.enabled = !e.value;
+    });
+    transformControls.addEventListener('objectChange', syncTransformInputs);
+    scene.add(transformControls);
+
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+    scene.add(ambientLight);
+
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.5);
+    dirLight.position.set(6, 10, 7);
+    dirLight.castShadow = true;
+    scene.add(dirLight);
+
+    const objects = [];
+    let selected = null;
+    let counters = { box: 1, sphere: 1, cylinder: 1, torus: 1, cone: 1, plane: 1 };
+
+    function createGeometry(type) {
+      switch (type) {
+        case 'sphere': return new THREE.SphereGeometry(0.8, 32, 24);
+        case 'cylinder': return new THREE.CylinderGeometry(0.6, 0.6, 1.6, 32);
+        case 'torus': return new THREE.TorusGeometry(0.7, 0.25, 24, 48);
+        case 'cone': return new THREE.ConeGeometry(0.8, 1.6, 32);
+        case 'plane': {
+          const g = new THREE.PlaneGeometry(2, 2);
+          g.rotateX(-Math.PI / 2);
+          return g;
+        }
+        default: return new THREE.BoxGeometry(1.4, 1.4, 1.4);
+      }
+    }
+
+    window.addPrimitive = function(type) {
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0xcccccc,
+        roughness: 0.5,
+        metalness: 0.1
+      });
+      const mesh = new THREE.Mesh(createGeometry(type), mat);
+      const label = type === 'box' ? 'Cube' : type[0].toUpperCase() + type.slice(1);
+      mesh.name = `${label}_${counters[type]++}`;
+      mesh.position.y = type === 'plane' ? 0 : 0.7;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+      objects.push(mesh);
+      selectObject(mesh);
+      updateOutliner();
+      statusText.textContent = `Added ${mesh.name}`;
+    };
+
+    function selectObject(mesh) {
+      selected = mesh;
+      if (mesh) {
+        transformControls.attach(mesh);
+        syncTransformInputs();
+        syncMaterialInputs();
+      } else {
+        transformControls.detach();
+      }
+      updateOutliner();
+    }
+
+    function updateOutliner() {
+      const list = document.getElementById('outliner-list');
+      list.innerHTML = '';
+      objects.forEach((obj) => {
+        const div = document.createElement('div');
+        div.className = 'outliner-item' + (obj === selected ? ' selected' : '');
+        div.textContent = obj.name;
+        div.onclick = () => selectObject(obj);
+        list.appendChild(div);
+      });
+      objectCountEl.textContent = `${objects.length} objects`;
+    }
+
+    function syncTransformInputs() {
+      if (!selected) return;
+      const deg = THREE.MathUtils.radToDeg;
+      document.getElementById('pos-x').value = selected.position.x.toFixed(2);
+      document.getElementById('pos-y').value = selected.position.y.toFixed(2);
+      document.getElementById('pos-z').value = selected.position.z.toFixed(2);
+      document.getElementById('rot-x').value = deg(selected.rotation.x).toFixed(1);
+      document.getElementById('rot-y').value = deg(selected.rotation.y).toFixed(1);
+      document.getElementById('rot-z').value = deg(selected.rotation.z).toFixed(1);
+      document.getElementById('scl-x').value = selected.scale.x.toFixed(2);
+      document.getElementById('scl-y').value = selected.scale.y.toFixed(2);
+      document.getElementById('scl-z').value = selected.scale.z.toFixed(2);
+    }
+
+    window.applyTransform = function() {
+      if (!selected) return;
+      const rad = THREE.MathUtils.degToRad;
+      selected.position.set(
+        parseFloat(document.getElementById('pos-x').value) || 0,
+        parseFloat(document.getElementById('pos-y').value) || 0,
+        parseFloat(document.getElementById('pos-z').value) || 0
+      );
+      selected.rotation.set(
+        rad(parseFloat(document.getElementById('rot-x').value) || 0),
+        rad(parseFloat(document.getElementById('rot-y').value) || 0),
+        rad(parseFloat(document.getElementById('rot-z').value) || 0)
+      );
+      selected.scale.set(
+        parseFloat(document.getElementById('scl-x').value) || 1,
+        parseFloat(document.getElementById('scl-y').value) || 1,
+        parseFloat(document.getElementById('scl-z').value) || 1
+      );
+    };
+
+    function syncMaterialInputs() {
+      if (!selected || !selected.material) return;
+      document.getElementById('mat-color').value = '#' + selected.material.color.getHexString();
+      document.getElementById
